@@ -98,12 +98,12 @@
             sun.position.set(50, 100, 50);
             scene.add(sun);
 
-            // ZƏMİN
+            
             let floor = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.MeshPhongMaterial({ color: 0x2d5a27 }));
             floor.rotation.x = -Math.PI / 2;
             scene.add(floor);
 
-            // SƏRHƏD DİVARLARI
+    
             const fenceMat = new THREE.MeshPhongMaterial({ color: 0x222222 });
             const bounds = [
                 { w: 500, h: 10, d: 2, x: 0, z: -250 },
@@ -202,13 +202,13 @@ for(let i = -2; i <= 2; i++) {
                 walls.push(m);
             };
 
-            // Divarlar
-            addW(hW, hH, 0.6, 0, hH/2, -hD/2); // Arxa
-            addW(hD, hH, 0.6, -hW/2, hH/2, 0, Math.PI/2); // Sol
-            addW(hD, hH, 0.6, hW/2, hH/2, 0, Math.PI/2); // Sağ
-            addW(7.5, hH, 0.6, -6.25, hH/2, hD/2); // Ön sol
-            addW(7.5, hH, 0.6, 6.25, hH/2, hD/2); // Ön sağ
-            addW(5, 2.5, 0.6, 0, 6.75, hD/2); // Qapı üstü
+        
+            addW(hW, hH, 0.6, 0, hH/2, -hD/2); 
+            addW(hD, hH, 0.6, -hW/2, hH/2, 0, Math.PI/2); 
+            addW(hD, hH, 0.6, hW/2, hH/2, 0, Math.PI/2); 
+            addW(7.5, hH, 0.6, -6.25, hH/2, hD/2);
+            addW(7.5, hH, 0.6, 6.25, hH/2, hD/2); 
+            addW(5, 2.5, 0.6, 0, 6.75, hD/2); 
 
             // Dam
             const roof = new THREE.Mesh(new THREE.ConeGeometry(16, 6, 4), new THREE.MeshPhongMaterial({color: 0x551111}));
@@ -390,12 +390,12 @@ for(let i = -2; i <= 2; i++) {
             function spawnBot(x, z) {
     const bot = new THREE.Group();
 
-    // MATERİALLAR (Hərbi rənglər)
-    const helmetMat = new THREE.MeshPhongMaterial({ color: 0x2e3b23 }); // Tünd yaşıl kaska
-    const vestMat = new THREE.MeshPhongMaterial({ color: 0x1a1a1a });   // Qara zirehli jilet
-    const skinMat = new THREE.MeshPhongMaterial({ color: 0xffdbac });   // Dəri rəngi
-    const camoMat = new THREE.MeshPhongMaterial({ color: 0x4b5320 });   // Kamuflyaj yaşıl
-    const bootMat = new THREE.MeshPhongMaterial({ color: 0x000000 });   // Qara çəkmə
+
+    const helmetMat = new THREE.MeshPhongMaterial({ color: 0x2e3b23 });
+    const vestMat = new THREE.MeshPhongMaterial({ color: 0x1a1a1a });   
+    const skinMat = new THREE.MeshPhongMaterial({ color: 0xffdbac });   
+    const camoMat = new THREE.MeshPhongMaterial({ color: 0x4b5320 });   
+    const bootMat = new THREE.MeshPhongMaterial({ color: 0x000000 });   
 
     // 1. AYAQLAR (Şalvar və Çəkmələr)
     const legL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1, 0.35), camoMat);
@@ -469,7 +469,7 @@ function createRemotePlayer(id, pos) {
     body.position.y = 1.4;
     playerGroup.add(body);
     
-    // Baş
+
     const head = new THREE.Mesh(
         new THREE.BoxGeometry(0.5, 0.5, 0.5), 
         new THREE.MeshPhongMaterial({ color: 0xffdbac })
