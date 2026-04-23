@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+    <script src="/socket.io/socket.io.js"></script>
+    <meta charset="UTF-8">
+    <title>PROJECT FPS - FULL PRO</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: sans-serif; background: #000; }
+        #menu-overlay {
+            position: absolute; inset: 0; background: rgba(0,0,0,0.9);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 1000; color: white;
+        }
+        .play-btn { padding: 15px 60px; font-size: 28px; background: #eb5656; border: none; color: white; cursor: pointer; border-radius: 8px; transition: 0.3s; }
+        .play-btn:hover { background: #ff3333; transform: scale(1.05); }
+        #hud { position: absolute; top: 20px; left: 20px; color: white; display: none; pointer-events: none; }
+        #ammo-display { font-size: 35px; font-weight: bold; }
+        #health-display { font-size: 22px; color: #ff4444; margin-top: 10px; font-weight: bold; }
+        #kills-display { font-size: 22px; color: #44ff44; margin-top: 5px; }
+        #crosshair {
+            position: absolute; top: 50%; left: 50%; width: 12px; height: 12px;
+            border: 2px solid #0f0; border-radius: 50%; transform: translate(-50%, -50%);
+            display: none; pointer-events: none; z-index: 500;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="menu-overlay">
+        <h1 style="color:#eb5656; font-size: 50px; margin-bottom: 10px;">PROJECT FPS</h1>
+        <button class="play-btn" onclick="requestStart()">OYUNA BAŞLA</button>
+        <p style="margin-top: 20px; color: #aaa;">WASD - Hərəkət | SHIFT - Sürət | SPACE - Tullanmaq | R - Reload</p>
+    </div>
+
+    <div id="crosshair"></div>
+    <div id="hud">
+        <div id="ammo-display">30 / 60</div>
+        <div style="color: #eb5656; font-weight: bold; letter-spacing: 2px;">M4A1 RIFLE</div>
+        <div id="health-display">HP: 100</div>
+        <div id="kills-display">KILLS: 0</div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+
+    <script>
+        let scene, camera, renderer, clock, gun, flash;
+        let isPlaying = false;
+        let ammo = 30, maxAmmo = 60, isReloading = false;
+        let moveF = false, moveB = false, moveL = false, moveR = false;
+        let walls = [];
+        let bots = [];
+        let health = 100;
+        let kills = 0;
+
+        let canJump = true;
+        let velocityY = 0;
+        const gravity = 22.0; 
+        const jumpForce = 9.0; 
+        let isSprinting = false;
+
+        const fireAudio = new Audio('https://actions.google.com/sounds/v1/weapons/firearm_shotgun_fire.ogg'); 
+        fireAudio.volume = 0.2;
+
+        function requestStart() {
+            document.body.requestPointerLock();
+        }
+
+        document.addEventListener('pointerlockchange', () => {
+            if (document.pointerLockElement === document.body) {
+                isPlaying = true;
+                document.getElementById('menu-overlay').style.display = 'none';
+                document.getElementById('hud').style.display = 'block';
+                document.getElementById('crosshair').style.display = 'block';
+                if (!scene) init();
+            } else {
+                isPlaying = false;
+                document.getElementById('menu-overlay').style.display = 'flex';
+            }
+        });
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87ceeb);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.rotation.order = 'YXZ';
+            camera.position.set(0, 1.7, 10);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            document.body.appendChild(renderer.domElement);
+
+            clock = new THREE.Clock();
+
+            scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+            let sun = new THREE.DirectionalLight(0xffffff, 1);
+            sun.position.set(50, 100, 50);
+            scene.add(sun);
+
+            // ZƏMİN
+            let floor = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.MeshPhongMaterial({ color: 0x2d5a27 }));
+            floor.rotation.x = -Math.PI / 2;
+            scene.add(floor);
+
+            // SƏRHƏD DİVARLARI
+            const fenceMat = new THREE.MeshPhongMaterial({ color: 0x222222 });
+            const bounds = [
+                { w: 500, h: 10, d: 2, x: 0, z: -250 },
+                { w: 500, h: 10, d: 2, x: 0, z: 250 },
+                { w: 2, h: 10, d: 500, x: -250, z: 0 },
+                { w: 2, h: 10, d: 500, x: 250, z: 0 }
+            ];
+            bounds.forEach(b => {
+                let f = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), fenceMat);
+                f.position.set(b.x, b.h/2, b.z);
+                scene.add(f);
+                walls.push(f);
+            });
+
+function createHouse(x, z) {
+    const house = new THREE.Group();
+    const randomColor = Math.random() * 0xffffff;
+    const wallMat = new THREE.MeshPhongMaterial({ color: randomColor, side: THREE.DoubleSide });
+    const innerWallMat = new THREE.MeshPhongMaterial({ color: 0xeeeeee, side: THREE.DoubleSide }); // Daxili divarlar ağ
+    const roofMat = new THREE.MeshPhongMaterial({ color: 0x440000 });
+    
+    const hW = 20;
+    const hD = 15;  
+    const hH = 7;   
+
+    
+    const createWall = (w, h, d, px, py, pz, ry = 0) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+        mesh.position.set(px, py, pz);
+        mesh.rotation.y = ry;
+        house.add(mesh);
+        walls.push(mesh);
+    };
+
+
+    createWall(hW, hH, 0.5, 0, hH/2, -hD/2); 
+    createWall(hD, hH, 0.5, -hW/2, hH/2, 0, Math.PI/2); 
+    createWall(hD, hH, 0.5, hW/2, hH/2, 0, Math.PI/2);
+
+    createWall(8, hH, 0.5, -6, hH/2, hD/2); 
+    createWall(8, hH, 0.5, 6, hH/2, hD/2);  
+    createWall(4, 2, 0.5, 0, 6, hD/2);      
+
+    
+    const createInnerWall = (w, h, d, px, py, pz, ry = 0) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), innerWallMat);
+        mesh.position.set(px, py, pz);
+        mesh.rotation.y = ry;
+        house.add(mesh);
+        walls.push(mesh);
+    };
+
+
+    createInnerWall(hD - 4, hH, 0.3, -3, hH/2, 2, Math.PI/2); 
+    // Orta dəhliz divarı (Sağ otaq)
+    createInnerWall(hD - 4, hH, 0.3, 3, hH/2, 2, Math.PI/2);
+
+    const roofGeom = new THREE.ConeGeometry(16, 5, 4);
+    const roof = new THREE.Mesh(roofGeom, roofMat);
+    roof.position.set(0, hH + 2.5, 0);
+    roof.rotation.y = Math.PI / 4;
+    house.add(roof);
+
+    house.position.set(x, 0, z);
+    scene.add(house);
+}
+
+
+for(let i = -2; i <= 2; i++) {
+    for(let j = -2; j <= 2; j++) {
+        if(i === 0 && j === 0) continue; 
+        createHouse(i * 50, j * 50); 
+    }
+}
+            // BOTLAR
+            for(let b=0; b<6; b++){
+                spawnBot(Math.random()*200-100, Math.random()*200-100);
+            }
+
+            createGun();
+            setupControls();
+            animate();
+        }
+
+        function createHouse(x, z) {
+            const house = new THREE.Group();
+            const wallColor = new THREE.Color().setHSL(Math.random(), 0.7, 0.5);
+            const wallMat = new THREE.MeshPhongMaterial({ color: wallColor });
+            const hW = 20, hD = 16, hH = 8;
+
+            const addW = (w, h, d, px, py, pz, ry = 0) => {
+                const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+                m.position.set(px, py, pz);
+                m.rotation.y = ry;
+                house.add(m);
+                walls.push(m);
+            };
+
+            // Divarlar
+            addW(hW, hH, 0.6, 0, hH/2, -hD/2); // Arxa
+            addW(hD, hH, 0.6, -hW/2, hH/2, 0, Math.PI/2); // Sol
+            addW(hD, hH, 0.6, hW/2, hH/2, 0, Math.PI/2); // Sağ
+            addW(7.5, hH, 0.6, -6.25, hH/2, hD/2); // Ön sol
+            addW(7.5, hH, 0.6, 6.25, hH/2, hD/2); // Ön sağ
+            addW(5, 2.5, 0.6, 0, 6.75, hD/2); // Qapı üstü
+
+            // Dam
+            const roof = new THREE.Mesh(new THREE.ConeGeometry(16, 6, 4), new THREE.MeshPhongMaterial({color: 0x551111}));
+            roof.position.set(0, hH + 3, 0);
+            roof.rotation.y = Math.PI / 4;
+            house.add(roof);
+
+            house.position.set(x, 0, z);
+            scene.add(house);
+        }
+
+        function spawnBot(x, z) {
+            const bot = new THREE.Group();
+            const mat = new THREE.MeshPhongMaterial({color: 0xff0000});
+            const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2, 0.8), mat);
+            body.position.y = 1;
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), mat);
+            head.position.y = 2.4;
+            bot.add(body, head);
+            bot.position.set(x, 0, z);
+            bot.userData = { hp: 100, lastShot: 0 };
+            scene.add(bot);
+            bots.push(bot);
+        }
+
+        function createGun() {
+            gun = new THREE.Group();
+            let body = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.25, 1), new THREE.MeshPhongMaterial({color: 0x111111}));
+            flash = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), new THREE.MeshBasicMaterial({color: 0xffff00, transparent: true, opacity: 0}));
+            flash.position.z = -0.6;
+            gun.add(body, flash);
+            gun.position.set(0.4, -0.4, -0.8);
+            camera.add(gun);
+            scene.add(camera);
+        }
+
+        function setupControls() {
+            document.addEventListener('keydown', (e) => {
+                if(e.code === 'KeyW') moveF = true;
+                if(e.code === 'KeyS') moveB = true;
+                if(e.code === 'KeyA') moveL = true;
+                if(e.code === 'KeyD') moveR = true;
+                if(e.code === 'ShiftLeft') isSprinting = true;
+                if(e.code === 'Space' && canJump) { velocityY = jumpForce; canJump = false; }
+                if(e.code === 'KeyR') reload();
+            });
+            document.addEventListener('keyup', (e) => {
+                if(e.code === 'KeyW') moveF = false;
+                if(e.code === 'KeyS') moveB = false;
+                if(e.code === 'KeyA') moveL = false;
+                if(e.code === 'KeyD') moveR = false;
+                if(e.code === 'ShiftLeft') isSprinting = false;
+            });
+            document.addEventListener('mousemove', (e) => {
+                if (isPlaying) {
+                    camera.rotation.y -= e.movementX * 0.0025;
+                    let nX = camera.rotation.x - e.movementY * 0.0025;
+                    camera.rotation.x = Math.max(-Math.PI/2.2, Math.min(Math.PI/2.2, nX));
+                }
+            });
+            window.addEventListener('mousedown', () => { if(isPlaying) shoot(); });
+        }
+
+        function shoot() {
+            if (isReloading || ammo <= 0) return;
+            fireAudio.currentTime = 0; fireAudio.play().catch(()=>{});
+            ammo--;
+            document.getElementById('ammo-display').innerText = ammo + " / " + maxAmmo;
+            flash.material.opacity = 1; 
+            gun.position.z += 0.1;
+            setTimeout(() => { flash.material.opacity = 0; gun.position.z -= 0.1; }, 50);
+
+            const ray = new THREE.Raycaster();
+            ray.setFromCamera(new THREE.Vector2(), camera);
+            const hits = ray.intersectObjects(bots, true);
+
+            if (hits.length > 0) {
+                let target = hits[0].object;
+                while(target.parent && !bots.includes(target)) target = target.parent;
+                target.userData.hp -= 50;
+                if (target.userData.hp <= 0) {
+                    scene.remove(target);
+                    bots = bots.filter(b => b !== target);
+                    kills++;
+                    document.getElementById('kills-display').innerText = "KILLS: " + kills;
+                    setTimeout(() => spawnBot(Math.random()*200-100, Math.random()*200-100), 4000);
+                }
+            }
+        }
+
+        function reload() {
+            if (isReloading || ammo === 30) return;
+            isReloading = true;
+            gun.rotation.x = 0.5;
+            setTimeout(() => { 
+                ammo = 30; 
+                document.getElementById('ammo-display').innerText = "30 / 60"; 
+                gun.rotation.x = 0; 
+                isReloading = false; 
+            }, 1200);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (!isPlaying) return;
+
+            let dt = clock.getDelta();
+            let time = clock.getElapsedTime();
+            let oldPos = camera.position.clone();
+
+          
+            let speed = isSprinting ? 18 : 11;
+            if (moveF) camera.translateZ(-speed * dt);
+            if (moveB) camera.translateZ(speed * dt);
+            if (moveL) camera.translateX(-speed * dt);
+            if (moveR) camera.translateX(speed * dt);
+
+
+            velocityY -= gravity * dt;
+            camera.position.y += velocityY * dt;
+            if(camera.position.y <= 1.7) { camera.position.y = 1.7; velocityY = 0; canJump = true; }
+
+            let pBB = new THREE.Box3().setFromCenterAndSize(camera.position, new THREE.Vector3(1.2, 2, 1.2));
+            for (let w of walls) {
+                if (pBB.intersectsBox(new THREE.Box3().setFromObject(w))) {
+                    camera.position.x = oldPos.x;
+                    camera.position.z = oldPos.z;
+                }
+            }
+
+            
+            bots.forEach(bot => {
+                let dist = bot.position.distanceTo(camera.position);
+                let oldBotPos = bot.position.clone();
+                bot.lookAt(camera.position.x, 0, camera.position.z);
+
+                // Bot divardan keçməsin
+                if (dist > 10 && dist < 70) {
+                    bot.translateZ(5 * dt);
+                    let botBB = new THREE.Box3().setFromObject(bot);
+                    for (let w of walls) {
+                        if (botBB.intersectsBox(new THREE.Box3().setFromObject(w))) {
+                            bot.position.copy(oldBotPos);
+                            break;
+                        }
+                    }
+                }
+
+                let rayDir = new THREE.Vector3().subVectors(camera.position, bot.position).normalize();
+                let visionRay = new THREE.Raycaster(bot.position, rayDir, 0, 50);
+                let wallHits = visionRay.intersectObjects(walls);
+                let canSee = wallHits.length === 0;
+
+                if (canSee && dist < 30 && time - bot.userData.lastShot > 1.8) {
+                    bot.userData.lastShot = time;
+                    health -= 15;
+                    document.getElementById('health-display').innerText = "HP: " + health;
+                    
+                    let bFlash = new THREE.PointLight(0xff0000, 8, 3);
+                    bFlash.position.copy(bot.position).add(new THREE.Vector3(0, 2, 0));
+                    scene.add(bFlash);
+                    setTimeout(() => scene.remove(bFlash), 100);
+
+                    if (health <= 0) {
+                        alert("MƏĞLUB OLDUN! Botlar səni pusquya saldı.");
+                        location.reload();
+                    }
+                }
+            });
+
+
+            if (moveF || moveB || moveL || moveR) {
+                gun.position.y = -0.4 + Math.sin(time * 12) * 0.015;
+                gun.position.x = 0.4 + Math.cos(time * 6) * 0.01;
+            }
+
+            renderer.render(scene, camera);
+        }
+            function spawnBot(x, z) {
+    const bot = new THREE.Group();
+
+    // MATERİALLAR (Hərbi rənglər)
+    const helmetMat = new THREE.MeshPhongMaterial({ color: 0x2e3b23 }); // Tünd yaşıl kaska
+    const vestMat = new THREE.MeshPhongMaterial({ color: 0x1a1a1a });   // Qara zirehli jilet
+    const skinMat = new THREE.MeshPhongMaterial({ color: 0xffdbac });   // Dəri rəngi
+    const camoMat = new THREE.MeshPhongMaterial({ color: 0x4b5320 });   // Kamuflyaj yaşıl
+    const bootMat = new THREE.MeshPhongMaterial({ color: 0x000000 });   // Qara çəkmə
+
+    // 1. AYAQLAR (Şalvar və Çəkmələr)
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1, 0.35), camoMat);
+    legL.position.set(-0.25, 0.5, 0);
+    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1, 0.35), camoMat);
+    legR.position.set(0.25, 0.5, 0);
+    
+    const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 0.5), bootMat);
+    bootL.position.set(-0.25, 0.1, 0.05);
+    const bootR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 0.5), bootMat);
+    bootR.position.set(0.25, 0.1, 0.05);
+    bot.add(legL, legR, bootL, bootR);
+
+    
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.1, 0.5), camoMat);
+    torso.position.y = 1.5;
+    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.8, 0.6), vestMat);
+    vest.position.y = 1.6;
+    bot.add(torso, vest);
+
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.8, 0.25), camoMat);
+    armL.position.set(-0.6, 1.7, 0);
+    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.8, 0.25), camoMat);
+    armR.position.set(0.6, 1.7, 0);
+    bot.add(armL, armR);
+
+    
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), skinMat);
+    head.position.y = 2.2;
+    const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.3, 0.55), helmetMat);
+    helmet.position.y = 2.4;
+    bot.add(head, helmet);
+
+ 
+    const mask = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.15, 0.46), vestMat);
+    mask.position.y = 2.25;
+    bot.add(mask);
+
+    
+    const botGun = new THREE.Group();
+    const gBody = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.2, 0.8), new THREE.MeshPhongMaterial({color: 0x111111}));
+    const gStock = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.25, 0.3), new THREE.MeshPhongMaterial({color: 0x332211}));
+    gStock.position.z = 0.4;
+    botGun.add(gBody, gStock);
+    botGun.position.set(0.5, 1.4, -0.4);
+    bot.add(botGun);
+
+    bot.position.set(x, 0, z);
+    bot.userData = { hp: 100, lastShot: 0, bobOffset: Math.random() * 5 };
+    
+    scene.add(bot);
+    bots.push(bot);
+}
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+        const socket = io();
+let otherPlayers = {};
+
+
+function createRemotePlayer(id, pos) {
+    const playerGroup = new THREE.Group();
+    
+
+    const body = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 1.2, 0.5), 
+        new THREE.MeshPhongMaterial({ color: 0x0000ff }) 
+    );
+    body.position.y = 1.4;
+    playerGroup.add(body);
+    
+    // Baş
+    const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, 0.5, 0.5), 
+        new THREE.MeshPhongMaterial({ color: 0xffdbac })
+    );
+    head.position.y = 2.1;
+    playerGroup.add(head);
+
+    playerGroup.position.set(pos.x, pos.y, pos.z);
+    scene.add(playerGroup);
+    otherPlayers[id] = playerGroup;
+}
+    </script>
+</body>
+</html>
